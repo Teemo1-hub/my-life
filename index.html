@@ -40,7 +40,7 @@ const id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const today=()=>new Date().toISOString().slice(0,10);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=n=>Number(n||0).toLocaleString('ar-EG');
-document.getElementById('date').textContent=new Date().toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+document.getElementById('date').textContent=new Date().toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+' · نسخة ٣';
 const TABS=[['today','النهاردة'],['tasks','مهام'],['habits','عادات'],['goals','أهداف'],['money','فلوس'],['notes','ملاحظات']];
 function nav(){document.getElementById('nav').innerHTML=TABS.map(([k,t])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${t}</button>`).join('')}
 function streak(h){let s=0,d=new Date();if(!db.checks[h.id+today()])d.setDate(d.getDate()-1);
@@ -167,5 +167,11 @@ setInterval(checkAlarms,20000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkAlarms()});
 
 render();checkAlarms();
-if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+// تحديث فوري: من غير كاش HTTP لملف الـ service worker، وفحص تحديث
+// عند كل فتح ورجوع للبرنامج، عشان أي نسخة جديدة توصل على طول.
+if('serviceWorker'in navigator){
+ navigator.serviceWorker.register('sw.js',{updateViaCache:'none'})
+  .then(reg=>{reg.update().catch(()=>{});
+   document.addEventListener('visibilitychange',()=>{if(!document.hidden)reg.update().catch(()=>{})})})
+  .catch(()=>{})}
 </script></body></html>
