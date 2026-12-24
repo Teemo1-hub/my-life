@@ -24,15 +24,17 @@ nav button{flex:1;background:none;color:#7a6b83;border-radius:0;padding:10px 2px
 nav button.on{color:#6d2e5c;font-weight:800}
 .week{display:flex;gap:4px}.week i{width:22px;height:22px;border-radius:7px;background:#efe6f2;display:grid;place-items:center;font-size:11px;font-style:normal}
 .week i.y{background:#6d2e5c;color:#fff}.empty{color:#7a6b83;text-align:center;padding:14px}
+#alarm{display:none;position:fixed;inset:auto 12px 92px 12px;z-index:20;background:#17101d;color:#fff;border-radius:16px;padding:14px;box-shadow:0 8px 30px #0006}
+#alarm b{font-size:17px}
 label{font-size:13px;color:#7a6b83;display:block;margin:8px 0 4px}
 </style></head><body>
 <header><h1>حياتي</h1><p id="date"></p></header>
-<main id="app"></main>
+<main id="app"></main><div id="alarm"></div>
 <nav id="nav"></nav>
 <script>
 const KEY='my-life-v1';
-let db=JSON.parse(localStorage.getItem(KEY)||'{"tasks":[],"habits":[],"checks":{},"goals":[],"money":[],"notes":[]}');
-let tab='today',noteQ='';
+let db=JSON.parse(localStorage.getItem(KEY)||'{"tasks":[],"habits":[],"checks":{},"goals":[],"money":[],"notes":[],"notified":{}}');
+let tab='today',noteQ='';db.notified=db.notified||{};
 const save=()=>localStorage.setItem(KEY,JSON.stringify(db));
 const id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const today=()=>new Date().toISOString().slice(0,10);
@@ -44,7 +46,7 @@ function nav(){document.getElementById('nav').innerHTML=TABS.map(([k,t])=>`<butt
 function streak(h){let s=0,d=new Date();if(!db.checks[h.id+today()])d.setDate(d.getDate()-1);
  while(db.checks[h.id+d.toISOString().slice(0,10)]){s++;d.setDate(d.getDate()-1)}return s}
 function taskItem(t){return `<div class="item"><input type="checkbox" style="width:auto" ${t.done?'checked':''} onchange="toggleTask('${t.id}')">
- <div class="grow"><div class="${t.done?'done':''}">${esc(t.title)}</div><div class="muted">${esc(t.cat)}${t.date?' · '+t.date:''}${t.date&&t.date<today()&&!t.done?' · متأخرة':''}</div></div>
+ <div class="grow"><div class="${t.done?'done':''}">${esc(t.title)}</div><div class="muted">${esc(t.cat)}${t.date?' · '+t.date:''}${t.time?' ⏰ '+t.time:''}${t.time&&t.remind?' · تنبيه قبلها بـ'+t.remind+' د':''}${t.date&&t.date<today()&&!t.done?' · متأخرة':''}</div></div>
  <span class="pill">${esc(t.pri)}</span><button class="danger" onclick="del('tasks','${t.id}')">حذف</button></div>`}
 function habitItem(h){const days=[...Array(7)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-6+i);const k=d.toISOString().slice(0,10);
  return `<i class="${db.checks[h.id+k]?'y':''}">${'حداتنرجبس'[d.getDay()]||''}</i>`}).join('');
@@ -65,6 +67,9 @@ function render(){nav();const a=document.getElementById('app');let h='';
   <div class="grid"><div class="card"><div class="muted">عادات النهاردة</div><div class="big">${doneH}/${db.habits.length}</div></div>
   <div class="card"><div class="muted">باقي الشهر</div><div class="big">${fmt(mm.inc-mm.exp)} ج</div></div></div>
   <div class="card"><h2>أهدافك</h2>${db.goals.length?db.goals.map(g=>`<div class="item"><div class="grow">${esc(g.title)}<div class="bar"><i style="width:${g.progress}%"></i></div></div><b>${g.progress}%</b></div>`).join(''):'<div class="empty">لسا مفيش أهداف</div>'}</div>
+  <div class="card"><h2>🔔 التنبيهات والمنبه</h2><p class="muted" id="notif-state">${notifText()}</p>
+  <div class="row"><button class="grow" onclick="enableNotif()">فعّل الإشعارات</button><button class="ghost grow" onclick="testAlarm()">جرّب المنبه</button></div>
+  <p class="muted">حط للمهمة وقت من تبويب «مهام»، وهيجيلك تنبيه قبلها وفي وقتها بصوت واهتزاز طول ما البرنامج مفتوح أو في الخلفية القريبة.</p></div>
   <div class="card"><h2>النسخة الاحتياطية</h2><p class="muted">بياناتك محفوظة على موبايلك. نزّل نسخة احتياطية واحفظها في جوجل درايف بتاعك، واسترجعها من أي موبايل.</p>
   <div class="row"><button class="grow" onclick="exportBackup()">تصدير لدرايف</button>
   <label class="grow" style="margin:0"><span style="display:block;text-align:center;background:#efe6f2;color:#6d2e5c;border-radius:12px;padding:11px">استيراد نسخة</span>
@@ -72,6 +77,8 @@ function render(){nav();const a=document.getElementById('app');let h='';
  if(tab==='tasks'){h=`<div class="card"><h2>مهمة جديدة</h2><input id="t-title" placeholder="المهمة">
   <div class="row"><select id="t-cat"><option>شخصي</option><option>الكافيه</option><option>القناة</option><option>فلوس</option><option>البيت</option><option>صحتي</option></select>
   <select id="t-pri"><option>عادية</option><option>مهمة</option><option>عاجلة</option></select><input type="date" id="t-date" value="${today()}"></div>
+  <div class="row" style="margin-top:8px"><label class="grow" style="margin:0">⏰ وقت المهمة<input type="time" id="t-time"></label>
+  <label class="grow" style="margin:0">🔔 نبّهني قبلها<select id="t-remind"><option value="0">في وقتها بس</option><option value="5">٥ دقايق</option><option value="10" selected>١٠ دقايق</option><option value="15">١٥ دقيقة</option><option value="30">نص ساعة</option><option value="60">ساعة</option></select></label></div>
   <button style="width:100%;margin-top:8px" onclick="addTask()">ضيف مهمة</button></div>
   <div class="card"><h2>كل المهام</h2>${db.tasks.length?[...db.tasks].sort((x,y)=>(x.done-y.done)||String(x.date).localeCompare(y.date)).map(taskItem).join(''):'<div class="empty">مفيش مهام</div>'}</div>`}
  if(tab==='habits'){h=`<div class="card"><h2>عادة جديدة</h2><div class="row"><input id="h-title" placeholder="العادة"><button onclick="addHabit()">ضيف</button></div></div>
@@ -98,7 +105,7 @@ function render(){nav();const a=document.getElementById('app');let h='';
  a.innerHTML=h}
 const val=i=>document.getElementById(i).value.trim();
 function quickTask(){const t=val('quick');if(!t)return;db.tasks.push({id:id(),title:t,cat:'شخصي',pri:'عادية',date:today(),done:false});save();render()}
-function addTask(){const t=val('t-title');if(!t)return;db.tasks.push({id:id(),title:t,cat:val('t-cat'),pri:val('t-pri'),date:val('t-date'),done:false});save();render()}
+function addTask(){const t=val('t-title');if(!t)return;const time=val('t-time');db.tasks.push({id:id(),title:t,cat:val('t-cat'),pri:val('t-pri'),date:val('t-date'),time,remind:+val('t-remind'),done:false});save();render();if(time){enableNotif(true);checkAlarms()}}
 function toggleTask(i){const t=db.tasks.find(x=>x.id===i);t.done=!t.done;save();render()}
 function addHabit(){const t=val('h-title');if(!t)return;db.habits.push({id:id(),title:t});save();render()}
 function toggleHabit(i){const k=i+today();db.checks[k]?delete db.checks[k]:db.checks[k]=1;save();render()}
@@ -117,8 +124,48 @@ async function importBackup(input){const f=input.files[0];if(!f)return;
  try{const j=JSON.parse(await f.text());const d=j.data||j;
   if(!Array.isArray(d.tasks)||!Array.isArray(d.money))throw 0;
   if(!confirm('الاستيراد هيبدّل البيانات الحالية، أكمل؟'))return;
-  db={tasks:d.tasks||[],habits:d.habits||[],checks:d.checks||{},goals:d.goals||[],money:d.money||[],notes:d.notes||[]};
+  db={tasks:d.tasks||[],habits:d.habits||[],checks:d.checks||{},goals:d.goals||[],money:d.money||[],notes:d.notes||[],notified:d.notified||{}};
   save();render();alert('اتسترجعت النسخة.')}catch(e){alert('الملف ده مش نسخة حياتي صحيحة.')}}
-render();
+// ===== التنبيهات والمنبه =====
+function notifText(){if(!('Notification'in window))return 'المتصفح ده مش بيدعم الإشعارات، بس المنبه الصوتي هيشتغل والبرنامج مفتوح.';
+ return Notification.permission==='granted'?'الإشعارات مفعّلة ✅':Notification.permission==='denied'?'الإشعارات مرفوضة من المتصفح، فعّلها من إعدادات الموقع. المنبه الصوتي شغال والبرنامج مفتوح.':'الإشعارات لسا مش مفعّلة، دوس «فعّل الإشعارات».'}
+async function enableNotif(silent){if(!('Notification'in window)){if(!silent)alert(notifText());return}
+ if(Notification.permission==='default'){try{await Notification.requestPermission()}catch(e){}}
+ const el=document.getElementById('notif-state');if(el)el.textContent=notifText();
+ if(!silent&&Notification.permission==='granted')showNotif('حياتي 🔔','الإشعارات اشتغلت، هنبّهك قبل مهامك وفي وقتها.','test')}
+let audioCtx=null;
+function beep(){try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+ [0,.35,.7].forEach(off=>{const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+ o.frequency.value=880;o.type='sine';g.gain.setValueAtTime(.001,audioCtx.currentTime+off);
+ g.gain.exponentialRampToValueAtTime(.4,audioCtx.currentTime+off+.05);
+ g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+off+.3);
+ o.connect(g).connect(audioCtx.destination);o.start(audioCtx.currentTime+off);o.stop(audioCtx.currentTime+off+.32)})}catch(e){}
+ if(navigator.vibrate)navigator.vibrate([300,150,300,150,300])}
+async function showNotif(title,body,tag){if(!('Notification'in window)||Notification.permission!=='granted')return;
+ const opts={body,tag,icon:'icon.svg',badge:'icon.svg',dir:'rtl',lang:'ar',vibrate:[300,150,300],requireInteraction:true};
+ try{const reg=await navigator.serviceWorker?.ready;if(reg&&reg.showNotification){await reg.showNotification(title,opts);return}}catch(e){}
+ try{new Notification(title,opts)}catch(e){}}
+function alarmBanner(title,body){const b=document.getElementById('alarm');
+ b.innerHTML=`<b>${esc(title)}</b><div style="margin:4px 0 10px">${esc(body)}</div><button style="width:100%" onclick="document.getElementById('alarm').style.display='none'">تمام، سمعتك ✅</button>`;
+ b.style.display='block';setTimeout(()=>b.style.display='none',60000)}
+function fireAlarm(t,kind){const when=kind==='before'?`بعد ${t.remind} دقيقة`:'دلوقتي';
+ const title=kind==='before'?'🔔 مهمة قربت':'⏰ وقت المهمة جه';
+ const body=`${t.title} — ${when} (${t.time})`;
+ beep();alarmBanner(title,body);showNotif(title,body,t.id+'-'+kind)}
+function checkAlarms(){const now=Date.now();let changed=false;
+ db.tasks.filter(t=>!t.done&&t.date&&t.time).forEach(t=>{
+  const at=new Date(t.date+'T'+t.time+':00').getTime();if(isNaN(at))return;
+  const points=[['at',at]];if(+t.remind>0)points.unshift(['before',at-(+t.remind)*60000]);
+  points.forEach(([kind,when])=>{const k=t.id+'-'+kind+'-'+t.date+'T'+t.time;
+   // ينبّه في معاده، ولو البرنامج كان مقفول يلحقه لحد ساعتين بعد المعاد
+   if(now>=when&&now<when+2*3600000&&!db.notified[k]){db.notified[k]=now;changed=true;fireAlarm(t,kind)}})});
+ // تنضيف علامات قديمة
+ Object.keys(db.notified).forEach(k=>{if(now-db.notified[k]>7*86400000){delete db.notified[k];changed=true}});
+ if(changed)save()}
+function testAlarm(){beep();alarmBanner('⏰ تجربة منبه','كده الصوت والاهتزاز شغالين.');showNotif('حياتي 🔔','تجربة إشعار ناجحة ✅','test')}
+setInterval(checkAlarms,20000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkAlarms()});
+
+render();checkAlarms();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 </script></body></html>
