@@ -1,0 +1,124 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>حياتي</title><meta name="theme-color" content="#17101d">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg">
+<style>
+*{box-sizing:border-box;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
+body{margin:0;background:#f3eef5;color:#1d1424;padding-bottom:84px}
+header{background:#17101d;color:#fff;padding:18px 16px 14px;position:sticky;top:0;z-index:5}
+header h1{margin:0;font-size:26px}header p{margin:4px 0 0;color:#cdb8d8;font-size:13px}
+main{max-width:560px;margin:auto;padding:14px}
+.card{background:#fff;border-radius:18px;padding:14px;margin:0 0 12px;box-shadow:0 2px 10px #0001}
+.card h2{margin:0 0 10px;font-size:17px}.row{display:flex;gap:8px;align-items:center}
+input,select,textarea{width:100%;padding:11px;border:1px solid #ddd;border-radius:12px;font-size:15px;background:#fff}
+button{background:#6d2e5c;color:#fff;border:0;border-radius:12px;padding:11px 14px;font-size:15px;cursor:pointer;white-space:nowrap}
+button.ghost{background:#efe6f2;color:#6d2e5c}button.danger{background:#fdecec;color:#b3261e;padding:6px 10px}
+.item{display:flex;gap:9px;align-items:center;padding:10px 0;border-bottom:1px solid #f0e8f3}
+.item:last-child{border:0}.grow{flex:1}.muted{color:#7a6b83;font-size:12px}
+.done{text-decoration:line-through;color:#999}.pill{background:#efe6f2;color:#6d2e5c;border-radius:99px;padding:2px 9px;font-size:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.big{font-size:24px;font-weight:800}
+.bar{height:10px;background:#efe6f2;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:#6d2e5c}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #e7dcec;display:flex;z-index:5}
+nav{border-top:1px solid #e7dcec}
+nav button{flex:1;background:none;color:#7a6b83;border-radius:0;padding:10px 2px;font-size:12px}
+nav button.on{color:#6d2e5c;font-weight:800}
+.week{display:flex;gap:4px}.week i{width:22px;height:22px;border-radius:7px;background:#efe6f2;display:grid;place-items:center;font-size:11px;font-style:normal}
+.week i.y{background:#6d2e5c;color:#fff}.empty{color:#7a6b83;text-align:center;padding:14px}
+label{font-size:13px;color:#7a6b83;display:block;margin:8px 0 4px}
+</style></head><body>
+<header><h1>حياتي</h1><p id="date"></p></header>
+<main id="app"></main>
+<nav id="nav"></nav>
+<script>
+const KEY='my-life-v1';
+let db=JSON.parse(localStorage.getItem(KEY)||'{"tasks":[],"habits":[],"checks":{},"goals":[],"money":[],"notes":[]}');
+let tab='today',noteQ='';
+const save=()=>localStorage.setItem(KEY,JSON.stringify(db));
+const id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const today=()=>new Date().toISOString().slice(0,10);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=n=>Number(n||0).toLocaleString('ar-EG');
+document.getElementById('date').textContent=new Date().toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const TABS=[['today','النهاردة'],['tasks','مهام'],['habits','عادات'],['goals','أهداف'],['money','فلوس'],['notes','ملاحظات']];
+function nav(){document.getElementById('nav').innerHTML=TABS.map(([k,t])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${t}</button>`).join('')}
+function streak(h){let s=0,d=new Date();if(!db.checks[h.id+today()])d.setDate(d.getDate()-1);
+ while(db.checks[h.id+d.toISOString().slice(0,10)]){s++;d.setDate(d.getDate()-1)}return s}
+function taskItem(t){return `<div class="item"><input type="checkbox" style="width:auto" ${t.done?'checked':''} onchange="toggleTask('${t.id}')">
+ <div class="grow"><div class="${t.done?'done':''}">${esc(t.title)}</div><div class="muted">${esc(t.cat)}${t.date?' · '+t.date:''}${t.date&&t.date<today()&&!t.done?' · متأخرة':''}</div></div>
+ <span class="pill">${esc(t.pri)}</span><button class="danger" onclick="del('tasks','${t.id}')">حذف</button></div>`}
+function habitItem(h){const days=[...Array(7)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-6+i);const k=d.toISOString().slice(0,10);
+ return `<i class="${db.checks[h.id+k]?'y':''}">${'حداتنرجبس'[d.getDay()]||''}</i>`}).join('');
+ return `<div class="item"><input type="checkbox" style="width:auto" ${db.checks[h.id+today()]?'checked':''} onchange="toggleHabit('${h.id}')">
+ <div class="grow"><div>${esc(h.title)}</div><div class="muted">سلسلة ${streak(h)} يوم</div><div class="week">${days}</div></div>
+ <button class="danger" onclick="del('habits','${h.id}')">حذف</button></div>`}
+function monthMoney(){const m=today().slice(0,7);let inc=0,exp=0,cats={};
+ db.money.filter(x=>x.date.startsWith(m)).forEach(x=>{if(x.type==='دخل')inc+=+x.amount;else{exp+=+x.amount;cats[x.cat]=(cats[x.cat]||0)+ +x.amount}});
+ return{inc,exp,cats}}
+function render(){nav();const a=document.getElementById('app');let h='';
+ if(tab==='today'){const open=db.tasks.filter(t=>!t.done),late=open.filter(t=>t.date&&t.date<today()),td=open.filter(t=>t.date===today());
+  const mm=monthMoney(),doneH=db.habits.filter(x=>db.checks[x.id+today()]).length;
+  h=`<div class="card"><h2>وراك إيه؟</h2>
+  <div class="row"><input id="quick" placeholder="مهمة سريعة لنهاردة"><button onclick="quickTask()">ضيف</button></div>
+  ${late.length?'<h2 style="margin-top:14px">متأخرة</h2>'+late.map(taskItem).join(''):''}
+  ${td.length?'<h2 style="margin-top:14px">مهام النهاردة</h2>'+td.map(taskItem).join(''):''}
+  ${!late.length&&!td.length?'<div class="empty">مفيش مهام النهاردة</div>':''}</div>
+  <div class="grid"><div class="card"><div class="muted">عادات النهاردة</div><div class="big">${doneH}/${db.habits.length}</div></div>
+  <div class="card"><div class="muted">باقي الشهر</div><div class="big">${fmt(mm.inc-mm.exp)} ج</div></div></div>
+  <div class="card"><h2>أهدافك</h2>${db.goals.length?db.goals.map(g=>`<div class="item"><div class="grow">${esc(g.title)}<div class="bar"><i style="width:${g.progress}%"></i></div></div><b>${g.progress}%</b></div>`).join(''):'<div class="empty">لسا مفيش أهداف</div>'}</div>
+  <div class="card"><h2>النسخة الاحتياطية</h2><p class="muted">بياناتك محفوظة على موبايلك. نزّل نسخة احتياطية واحفظها في جوجل درايف بتاعك، واسترجعها من أي موبايل.</p>
+  <div class="row"><button class="grow" onclick="exportBackup()">تصدير لدرايف</button>
+  <label class="grow" style="margin:0"><span style="display:block;text-align:center;background:#efe6f2;color:#6d2e5c;border-radius:12px;padding:11px">استيراد نسخة</span>
+  <input type="file" accept="application/json" style="display:none" onchange="importBackup(this)"></label></div></div>`}
+ if(tab==='tasks'){h=`<div class="card"><h2>مهمة جديدة</h2><input id="t-title" placeholder="المهمة">
+  <div class="row"><select id="t-cat"><option>شخصي</option><option>الكافيه</option><option>القناة</option><option>فلوس</option><option>البيت</option><option>صحتي</option></select>
+  <select id="t-pri"><option>عادية</option><option>مهمة</option><option>عاجلة</option></select><input type="date" id="t-date" value="${today()}"></div>
+  <button style="width:100%;margin-top:8px" onclick="addTask()">ضيف مهمة</button></div>
+  <div class="card"><h2>كل المهام</h2>${db.tasks.length?[...db.tasks].sort((x,y)=>(x.done-y.done)||String(x.date).localeCompare(y.date)).map(taskItem).join(''):'<div class="empty">مفيش مهام</div>'}</div>`}
+ if(tab==='habits'){h=`<div class="card"><h2>عادة جديدة</h2><div class="row"><input id="h-title" placeholder="العادة"><button onclick="addHabit()">ضيف</button></div></div>
+  <div class="card"><h2>عاداتي</h2>${db.habits.length?db.habits.map(habitItem).join(''):'<div class="empty">مفيش عادات</div>'}</div>`}
+ if(tab==='goals'){h=`<div class="card"><h2>هدف جديد</h2><div class="row"><input id="g-title" placeholder="الهدف"><button onclick="addGoal()">ضيف</button></div></div>
+  <div class="card"><h2>أهدافي</h2>${db.goals.length?db.goals.map(g=>`<div class="item"><div class="grow">${esc(g.title)}<div class="bar"><i style="width:${g.progress}%"></i></div></div>
+  <button class="ghost" onclick="goalStep('${g.id}',-10)">−١٠٪</button><b>${g.progress}%</b><button class="ghost" onclick="goalStep('${g.id}',10)">+١٠٪</button>
+  <button class="danger" onclick="del('goals','${g.id}')">حذف</button></div>`).join(''):'<div class="empty">مفيش أهداف</div>'}</div>`}
+ if(tab==='money'){const mm=monthMoney();
+  h=`<div class="grid"><div class="card"><div class="muted">دخل الشهر</div><div class="big">${fmt(mm.inc)} ج</div></div>
+  <div class="card"><div class="muted">مصروف الشهر</div><div class="big">${fmt(mm.exp)} ج</div></div></div>
+  <div class="card"><h2>تسجيل</h2><div class="row"><select id="m-type"><option>مصروف</option><option>دخل</option></select>
+  <input id="m-amount" type="number" inputmode="decimal" placeholder="المبلغ"></div>
+  <div class="row" style="margin-top:8px"><input id="m-cat" placeholder="راح فين؟ مواصلات، أكل..."><input type="date" id="m-date" value="${today()}"></div>
+  <button style="width:100%;margin-top:8px" onclick="addMoney()">سجّل</button></div>
+  <div class="card"><h2>مصروفك راح فين؟</h2>${Object.keys(mm.cats).length?Object.entries(mm.cats).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div class="item"><div class="grow">${esc(c)}</div><b>${fmt(v)} ج</b></div>`).join(''):'<div class="empty">مفيش مصاريف الشهر ده</div>'}</div>
+  <div class="card"><h2>آخر الحركات</h2>${db.money.length?[...db.money].reverse().slice(0,30).map(x=>`<div class="item"><div class="grow">${esc(x.cat)}<div class="muted">${x.date} · ${x.type}</div></div><b>${x.type==='دخل'?'+':'−'}${fmt(x.amount)} ج</b><button class="danger" onclick="del('money','${x.id}')">حذف</button></div>`).join(''):'<div class="empty">مفيش حركات</div>'}</div>`}
+ if(tab==='notes'){const list=db.notes.filter(n=>!noteQ||(n.title+n.body).includes(noteQ)).sort((a,b)=>(b.pin-a.pin)||b.at-a.at);
+  h=`<div class="card"><h2>ملاحظة جديدة</h2><input id="n-title" placeholder="العنوان"><textarea id="n-body" rows="3" placeholder="اكتب..." style="margin-top:8px"></textarea>
+  <button style="width:100%;margin-top:8px" onclick="addNote()">احفظ</button></div>
+  <div class="card"><input placeholder="دوّر في ملاحظاتك" value="${esc(noteQ)}" oninput="noteQ=this.value;render();this.focus()">
+  ${list.length?list.map(n=>`<div class="item"><div class="grow"><b>${n.pin?'📌 ':''}${esc(n.title)}</b><div>${esc(n.body)}</div></div>
+  <button class="ghost" onclick="pinNote('${n.id}')">${n.pin?'فك':'ثبّت'}</button><button class="danger" onclick="del('notes','${n.id}')">حذف</button></div>`).join(''):'<div class="empty">مفيش ملاحظات</div>'}</div>`}
+ a.innerHTML=h}
+const val=i=>document.getElementById(i).value.trim();
+function quickTask(){const t=val('quick');if(!t)return;db.tasks.push({id:id(),title:t,cat:'شخصي',pri:'عادية',date:today(),done:false});save();render()}
+function addTask(){const t=val('t-title');if(!t)return;db.tasks.push({id:id(),title:t,cat:val('t-cat'),pri:val('t-pri'),date:val('t-date'),done:false});save();render()}
+function toggleTask(i){const t=db.tasks.find(x=>x.id===i);t.done=!t.done;save();render()}
+function addHabit(){const t=val('h-title');if(!t)return;db.habits.push({id:id(),title:t});save();render()}
+function toggleHabit(i){const k=i+today();db.checks[k]?delete db.checks[k]:db.checks[k]=1;save();render()}
+function addGoal(){const t=val('g-title');if(!t)return;db.goals.push({id:id(),title:t,progress:0});save();render()}
+function goalStep(i,s){const g=db.goals.find(x=>x.id===i);g.progress=Math.max(0,Math.min(100,g.progress+s));save();render()}
+function addMoney(){const amount=+val('m-amount');if(!amount)return;db.money.push({id:id(),type:val('m-type'),amount,cat:val('m-cat')||'أخرى',date:val('m-date')||today()});save();render()}
+function addNote(){const title=val('n-title'),body=val('n-body');if(!title&&!body)return;db.notes.push({id:id(),title:title||'بدون عنوان',body,pin:false,at:Date.now()});save();render()}
+function pinNote(i){const n=db.notes.find(x=>x.id===i);n.pin=!n.pin;save();render()}
+function del(k,i){if(!confirm('أحذف؟'))return;db[k]=db[k].filter(x=>x.id!==i);save();render()}
+async function exportBackup(){const name='my-life-backup-'+today()+'.json';
+ const file=new File([JSON.stringify({app:'my-life',exportedAt:new Date().toISOString(),data:db},null,2)],name,{type:'application/json'});
+ if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:'نسخة حياتي الاحتياطية'});return}catch(e){if(e.name==='AbortError')return}}
+ const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;a.click();URL.revokeObjectURL(a.href);
+ alert('نزلت النسخة الاحتياطية، ارفعها على جوجل درايف بتاعك.')}
+async function importBackup(input){const f=input.files[0];if(!f)return;
+ try{const j=JSON.parse(await f.text());const d=j.data||j;
+  if(!Array.isArray(d.tasks)||!Array.isArray(d.money))throw 0;
+  if(!confirm('الاستيراد هيبدّل البيانات الحالية، أكمل؟'))return;
+  db={tasks:d.tasks||[],habits:d.habits||[],checks:d.checks||{},goals:d.goals||[],money:d.money||[],notes:d.notes||[]};
+  save();render();alert('اتسترجعت النسخة.')}catch(e){alert('الملف ده مش نسخة حياتي صحيحة.')}}
+render();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
